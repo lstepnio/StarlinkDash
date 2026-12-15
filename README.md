@@ -1,85 +1,65 @@
 # StarlinkDash
 
-StarlinkDash is a self-hosted operations dashboard for Starlink dish telemetry with optional integrations for an EdgeRouter Lite, Speedtest Tracker, Uptime Kuma, and Tautulli.
+Apparently having internet in the woods wasn't enough. I wanted to know why the movie stopped.
 
-It is designed for operators who want one place to view Starlink health, WAN failover state, packet loss, throughput, outages, service checks, and supporting context.
+Did the dish lose sight of the sky? Did the router switch to the backup connection? Was Plex busy transcoding? I built StarlinkDash so I could check all three without opening three different dashboards.
 
-## Highlights
+## What you can see
 
-- Live Starlink dish status, throughput, latency, packet loss, obstructions, and outages
-- Router WAN failover monitoring over SNMP, including richer interface state details
-- Optional Speedtest Tracker benchmark history
-- Optional Uptime Kuma service health
-- Optional Tautulli media activity and inferred stream health scoring
-- Docker-first deployment with health endpoints and container healthcheck
+Start with the dish. StarlinkDash plots latency, packet loss, and throughput, keeps an outage history, and shows where the dish sees obstructions. Everything else is optional.
+
+| Connect | What it adds |
+| --- | --- |
+| EdgeRouter Lite over SNMP | Which WAN is active, interface status, and when the router failed over |
+| Speedtest Tracker | Speed test history alongside live traffic |
+| Uptime Kuma | Which of your monitored services went down |
+| Tautulli | Active Plex streams, transcodes, and an [estimate of stream health](STREAM_HEALTH.md) |
+
+The stream score is an estimate based on what Plex and Tautulli report. Only the person on the couch knows for sure whether the movie froze.
 
 ## Quick Start
 
-```bash
+You'll need Docker Compose and a host that can reach the dish. The default Starlink address is `192.168.100.1:9200`.
+
+```sh
 cp .env.example .env
 docker compose up --build
 ```
 
-Open [http://localhost:8088](http://localhost:8088).
+Open [the dashboard](http://localhost:8088) and give it a few polling cycles. If the dish is somewhere else on your network, set `STARLINK_TARGET` in `.env` and run `docker compose up` again. Leave the optional services blank until you need them.
 
-For a fuller first-run guide, see [QUICKSTART.md](/Users/lukasz.stepniowski/Development/StarlinkDash/QUICKSTART.md).
+[First run](QUICKSTART.md) · [Troubleshooting](TROUBLESHOOTING.md) · [Deployment](DEPLOYMENT.md)
 
 ## Architecture
 
-- Backend: FastAPI + SQLite + Starlink gRPC + optional HTTP/SNMP integrations
-- Frontend: React + Vite + Recharts
-- Packaging: multi-stage Docker image and Docker Compose
+A FastAPI service polls the dish over gRPC, stores history in SQLite, and streams updates over a WebSocket to a React dashboard. The same container serves the built frontend. Docker Compose keeps the database in a named volume.
 
-See [ARCHITECTURE.md](/Users/lukasz.stepniowski/Development/StarlinkDash/ARCHITECTURE.md) for more detail.
-
-For the Plex/Tautulli stream health model, see [STREAM_HEALTH.md](/Users/lukasz.stepniowski/Development/StarlinkDash/STREAM_HEALTH.md).
+[Architecture](ARCHITECTURE.md) · [Configuration](CONFIGURATION.md) · [Example environment](.env.example)
 
 ## Configuration
 
-All runtime configuration is environment-variable driven.
+| Integration | Variables |
+| --- | --- |
+| Dish and storage | `STARLINK_TARGET`, `DB_PATH` |
+| Router | `ROUTER_TARGET`, `ROUTER_COMMUNITY`, `ROUTER_LAN_IFACE`, `ROUTER_WAN_IFACE`, `ROUTER_WAN2_IFACE` |
+| Speedtest Tracker | `SPEEDTEST_URL`, `SPEEDTEST_API_TOKEN` |
+| Uptime Kuma | `UPTIME_KUMA_URL`, `UPTIME_KUMA_API_KEY` |
+| Tautulli | `TAUTULLI_URL`, `TAUTULLI_API_KEY` |
 
-Core:
-
-- `STARLINK_TARGET`
-- `DB_PATH`
-- `LOG_LEVEL`
-- `CORS_ALLOWED_ORIGINS`
-
-Optional integrations:
-
-- Router SNMP: `ROUTER_TARGET`, `ROUTER_COMMUNITY`, `ROUTER_LAN_IFACE`, `ROUTER_WAN_IFACE`, `ROUTER_WAN2_IFACE`
-  Leave `ROUTER_TARGET` and `ROUTER_COMMUNITY` empty to disable router polling.
-- Speedtest Tracker: `SPEEDTEST_URL`, `SPEEDTEST_API_TOKEN`
-- Uptime Kuma: `UPTIME_KUMA_URL`, `UPTIME_KUMA_API_KEY`
-- Tautulli: `TAUTULLI_URL`, `TAUTULLI_API_KEY`
-
-Retention and polling controls are also configurable. See:
-
-- [CONFIGURATION.md](/Users/lukasz.stepniowski/Development/StarlinkDash/CONFIGURATION.md)
-- [.env.example](/Users/lukasz.stepniowski/Development/StarlinkDash/.env.example)
+Leave `ROUTER_TARGET` and `ROUTER_COMMUNITY` empty to disable router polling. For logging, retention, polling intervals, and `CORS_ALLOWED_ORIGINS`, check the [configuration reference](CONFIGURATION.md). If you use Compose, make sure the [service environment](docker-compose.yml) passes through any extra variables you set.
 
 ## Deployment
 
-The primary deployment target is Docker Compose. The image is also published to GHCR.
-
-See:
-
-- [DEPLOYMENT.md](/Users/lukasz.stepniowski/Development/StarlinkDash/DEPLOYMENT.md)
-- [TROUBLESHOOTING.md](/Users/lukasz.stepniowski/Development/StarlinkDash/TROUBLESHOOTING.md)
+You can build locally with Compose or use the image published to GHCR. The app exposes `/healthz`, `/readyz`, and `/api/health`. See the [deployment guide](DEPLOYMENT.md) for details.
 
 ## Security Notes
 
-- Do not commit `.env` files, SNMP community strings, API tokens, or deployment credentials.
-- Rotate any credential that has been pasted into chat, screenshots, terminal history, or previous commits.
-- The app now exposes health endpoints at `/healthz`, `/readyz`, and `/api/health`.
-- Default CORS is limited to local development origins; production reverse-proxy deployments should set `CORS_ALLOWED_ORIGINS` explicitly when cross-origin access is needed.
-
-See [SECURITY.md](/Users/lukasz.stepniowski/Development/StarlinkDash/SECURITY.md).
+Keep `.env`, SNMP community strings, and API tokens out of Git. Rotate any credentials you've shared accidentally. If a reverse proxy needs cross-origin access, set `CORS_ALLOWED_ORIGINS` explicitly. See the [security notes](SECURITY.md).
 
 ## Project Status
 
-The project is functional and actively being hardened for public release. Current limitations and launch blockers are tracked in [RELEASE_READINESS.md](/Users/lukasz.stepniowski/Development/StarlinkDash/RELEASE_READINESS.md).
+StarlinkDash is in early public beta. The [release checklist](RELEASE_READINESS.md) tracks known limitations and remaining work.
 
 ## Contributing
 
-Contribution guidelines, development workflow, and repository expectations are documented in [CONTRIBUTING.md](/Users/lukasz.stepniowski/Development/StarlinkDash/CONTRIBUTING.md).
+See [Contributing](CONTRIBUTING.md) for the local development setup and pull request workflow.
